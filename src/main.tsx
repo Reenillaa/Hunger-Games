@@ -15,6 +15,11 @@ import './ui/theme/base.css';
 
 // The built game is running (index.html's fallback notice stays hidden).
 (window as unknown as { __diezmoStarted?: boolean }).__diezmoStarted = true;
+try {
+  sessionStorage.removeItem('diezmo-rescue');
+} catch {
+  // Private mode without storage: nothing to reset.
+}
 
 /** Composition root: the only module that wires ui, render and persistence together. */
 

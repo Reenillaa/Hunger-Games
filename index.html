@@ -20,20 +20,92 @@
     <div id="root"></div>
     <noscript>DIEZMO necesita JavaScript.</noscript>
     <script>
-      // While a new version is being published, the host can briefly serve these sources
-      // instead of the built game: say so and reload by itself, instead of a blank page.
-      setTimeout(function () {
-        if (window.__diezmoStarted) return;
-        var root = document.getElementById('root');
-        if (!root || root.firstChild) return;
-        root.innerHTML =
-          '<div style="min-height:100vh;display:grid;place-items:center;background:#16161a;color:#e9e4d8;font:16px system-ui,sans-serif;text-align:center;padding:24px">' +
-          '<div><div style="font-size:22px;font-weight:700;margin-bottom:8px">Publicando la nueva versión…</div>' +
-          'La página se recargará sola en unos segundos.</div></div>';
+      // If the game has not started after a few seconds, this page is stale or half-published:
+      // a new version is being deployed, or an old offline copy points at code that no longer
+      // exists (DECISIONS I-83). Clear the offline copy and reload, a few times at most, then
+      // say what happened instead of leaving a blank page.
+      (function () {
+        var KEY = 'diezmo-rescue';
+        var errors = [];
+        window.addEventListener('error', function (e) {
+          errors.push(e && e.message ? e.message : 'error');
+        });
+        function attempts() {
+          try {
+            return Number(sessionStorage.getItem(KEY) || 0);
+          } catch (e) {
+            return 0;
+          }
+        }
+        function show(text) {
+          var root = document.getElementById('root');
+          if (!root || window.__diezmoStarted) return;
+          root.innerHTML =
+            '<div style="min-height:100vh;display:grid;place-items:center;background:#16161a;color:#e9e4d8;font:16px system-ui,sans-serif;text-align:center;padding:24px">' +
+            '<div style="max-width:420px">' +
+            text +
+            '</div></div>';
+        }
+        function clearOffline() {
+          var jobs = [];
+          if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations)
+            jobs.push(
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(
+                  regs.map(function (r) {
+                    return r.unregister();
+                  }),
+                );
+              }),
+            );
+          if (window.caches && caches.keys)
+            jobs.push(
+              caches.keys().then(function (keys) {
+                return Promise.all(
+                  keys.map(function (k) {
+                    return caches.delete(k);
+                  }),
+                );
+              }),
+            );
+          return Promise.all(jobs).catch(function () {});
+        }
+        // A new offline copy taking over a page that never started: load it right away.
+        if ('serviceWorker' in navigator)
+          navigator.serviceWorker.addEventListener('controllerchange', function () {
+            if (!window.__diezmoStarted) location.reload();
+          });
         setTimeout(function () {
-          if (!window.__diezmoStarted) location.reload();
-        }, 20000);
-      }, 8000);
+          if (window.__diezmoStarted) return;
+          var n = attempts();
+          if (n < 3) {
+            try {
+              sessionStorage.setItem(KEY, String(n + 1));
+            } catch (e) {}
+            show(
+              '<div style="font-size:22px;font-weight:700;margin-bottom:8px">Actualizando DIEZMO…</div>La página se recargará sola en unos segundos.',
+            );
+            clearOffline().then(function () {
+              setTimeout(
+                function () {
+                  if (!window.__diezmoStarted) location.reload();
+                },
+                4000 + n * 6000,
+              );
+            });
+          } else {
+            show(
+              '<div style="font-size:22px;font-weight:700;margin-bottom:8px">DIEZMO no ha podido arrancar</div>' +
+                'Prueba a recargar dentro de un rato. Si sigue igual, actualiza el navegador o borra los datos de este sitio.' +
+                (errors.length
+                  ? '<div style="margin-top:12px;font-size:12px;opacity:.6">' +
+                    String(errors[0]).replace(/</g, '&lt;') +
+                    '</div>'
+                  : ''),
+            );
+          }
+        }, 8000);
+      })();
     </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>

@@ -35,8 +35,13 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff2}', 'icons/*.png'],
-        globIgnores: ['assets/**'],
+        // The page and the code that goes with it are cached together and replaced together
+        // (DECISIONS I-83): a cached page must never point at code a new deploy has removed,
+        // which left returning visitors (Safari above all) on a blank page.
+        globPatterns: ['*.{js,html,svg,webmanifest}', 'assets/*.{js,css,woff2}', 'icons/*.png'],
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
         // Art is large: cached on first use instead of precached at install.
         runtimeCaching: [
           {
