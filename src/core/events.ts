@@ -1,10 +1,13 @@
 import type { ResourceId } from './district/template.ts';
 import type { CalendarDate } from './time/calendar.ts';
 import type { PhaseKind } from './state/gameState.ts';
+import type { WeatherId } from './weather/weather.ts';
 
 /** Domain events leave the core through the session's event bus (UI, render, audio, autosave react to them). */
 export type DomainEvent =
   | { type: 'time/day-started'; tick: number; date: CalendarDate }
+  /** The day's weather, announced at dawn when it changes. */
+  | { type: 'weather/changed'; weather: WeatherId; date: CalendarDate }
   | { type: 'time/season-started'; tick: number; date: CalendarDate }
   | { type: 'time/year-started'; tick: number; date: CalendarDate }
   | { type: 'phase/changed'; from: PhaseKind; to: PhaseKind; edition: number | null }

@@ -3,6 +3,8 @@
  * Pure data: conditions read the state through a few numbers; effects are applied by the core.
  * Texts live in the locale files under `ev.<id>.*`.
  */
+import type { WeatherId } from '../core/weather/weather.ts';
+
 export interface EventEffects {
   food?: number;
   coal?: number;
@@ -28,6 +30,8 @@ export interface EventCondition {
   needsInfirmary?: boolean;
   /** Only in these home districts (regional dilemmas). */
   districts?: string[];
+  /** Only while the day's weather is one of these (DECISIONS I-82). */
+  weather?: WeatherId[];
 }
 
 export interface DistrictEventDef {
@@ -38,6 +42,53 @@ export interface DistrictEventDef {
 }
 
 export const DISTRICT_EVENTS: DistrictEventDef[] = [
+  // Weather dilemmas: they only come with their sky, and then they are likely.
+  {
+    id: 'storm_shaft',
+    weight: 5,
+    when: { weather: ['storm'], districts: ['d12', 'd5', 'd2'] },
+    options: [
+      {
+        id: 'pump',
+        effects: {
+          credits: -30,
+          chance: { p: 0.75, then: { morale: 2 }, else: { death: 'accident', morale: -8 } },
+        },
+      },
+      { id: 'close', effects: { coal: -40, morale: 3 } },
+    ],
+  },
+  {
+    id: 'heavy_snow',
+    weight: 5,
+    when: { weather: ['snow', 'blizzard'] },
+    options: [
+      { id: 'share', effects: { coal: -30, morale: 5, mood: 2 } },
+      {
+        id: 'each_own',
+        effects: { morale: -4, chance: { p: 0.3, then: { death: 'illness' }, else: {} } },
+      },
+    ],
+  },
+  {
+    id: 'river_flood',
+    weight: 4,
+    when: { weather: ['rain', 'storm'] },
+    options: [
+      { id: 'sandbags', effects: { wood: -35, morale: 1 } },
+      { id: 'wait', effects: { chance: { p: 0.5, then: {}, else: { food: -60, morale: -4 } } } },
+    ],
+  },
+  {
+    id: 'fog_smugglers',
+    weight: 4,
+    when: { weather: ['fog'] },
+    options: [
+      { id: 'trade', effects: { credits: -30, food: 90, attention: 8 } },
+      { id: 'report', effects: { attention: -5, morale: -4 } },
+      { id: 'ignore', effects: {} },
+    ],
+  },
   {
     id: 'inspection',
     weight: 3,

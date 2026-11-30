@@ -22,6 +22,7 @@ export * from './games/capital.ts';
 export * from './games/aftermath.ts';
 export * from './regime/regime.ts';
 export * from './arena/arena.ts';
+export * from './weather/weather.ts';
 export {
   ARENA,
   ARENAS,

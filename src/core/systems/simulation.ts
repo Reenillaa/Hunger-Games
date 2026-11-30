@@ -1,3 +1,4 @@
+import { weatherFor } from '../weather/weather.ts';
 import { regimeDay } from '../regime/regime.ts';
 import type { SimContext } from '../events.ts';
 import { collectingContext } from '../events.ts';
@@ -105,6 +106,12 @@ export function advanceTick(state: GameState, ctx: SimContext = collectingContex
   const date = dateFromTick(state.clock.tick);
   if (date.hour === 0) {
     ctx.emit({ type: 'time/day-started', tick: state.clock.tick, date });
+    const weather = weatherFor(state, date);
+    if (
+      date.absoluteDay === 0 ||
+      weather !== weatherFor(state, dateFromTick(state.clock.tick - TICKS_PER_DAY))
+    )
+      ctx.emit({ type: 'weather/changed', weather, date });
     if (date.dayOfSeason === 1)
       ctx.emit({ type: 'time/season-started', tick: state.clock.tick, date });
     if (date.dayOfYear === 1) ctx.emit({ type: 'time/year-started', tick: state.clock.tick, date });

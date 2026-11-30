@@ -173,3 +173,59 @@ export const PeopleIcon = () => (
     <path d="M3 19c0-3 3-5 6-5s6 2 6 5M16 5.5a3 3 0 0 1 0 5.5M18 14c2 .6 3 2.4 3 5" />
   </Icon>
 );
+
+/** The day's weather, drawn in the same line style as the other icons. */
+export function WeatherIcon({ weather }: { weather: string }) {
+  const cloud = <path d="M7 17h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.6A3.2 3.2 0 0 0 7 17z" />;
+  const parts: Record<string, React.JSX.Element> = {
+    clear: (
+      <>
+        <circle cx="12" cy="12" r="4.2" />
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+          <path key={a} d="M12 3.5v2" transform={`rotate(${a} 12 12)`} />
+        ))}
+      </>
+    ),
+    cloudy: cloud,
+    rain: (
+      <>
+        {cloud}
+        <path d="M8.5 19.5l-1 2M12.5 19.5l-1 2M16.5 19.5l-1 2" />
+      </>
+    ),
+    storm: (
+      <>
+        {cloud}
+        <path d="M12.5 17l-2 3h3l-2 3" />
+      </>
+    ),
+    fog: <path d="M4 9h16M6 13h13M4 17h15" />,
+    snow: (
+      <>
+        {cloud}
+        <path d="M8 20.5h.01M12 21.5h.01M16 20.5h.01" strokeWidth={2.6} />
+      </>
+    ),
+    blizzard: (
+      <>
+        {cloud}
+        <path d="M6 20h7M9 22.5h8M7.5 20.5h.01M15.5 19.5h.01" />
+      </>
+    ),
+  };
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {parts[weather] ?? cloud}
+    </svg>
+  );
+}

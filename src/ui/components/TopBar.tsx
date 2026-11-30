@@ -13,10 +13,11 @@ import {
   PeopleIcon,
   PlayIcon,
 } from '../icons/Icons.tsx';
-import { dateFromTick, nextSelectionTick } from '../../core/index.ts';
+import { currentWeather, dateFromTick, nextSelectionTick } from '../../core/index.ts';
+import type { LocaleKey } from '../../content/i18n.ts';
 import { useRef } from 'react';
 import { formatCountdown, formatDate, formatHour } from '../format.ts';
-import { EmblemIcon, SeasonIcon } from '../icons/Icons.tsx';
+import { EmblemIcon, SeasonIcon, WeatherIcon } from '../icons/Icons.tsx';
 import { useSession } from '../useSession.ts';
 import styles from '../ui.module.css';
 
@@ -44,6 +45,7 @@ export function TopBar({ session, onSave, onMenu }: Props) {
   const date = dateFromTick(state.clock.tick);
   const hourAngle = ((date.hour % 12) / 12) * 360;
   const isNight = date.hour < 6 || date.hour >= 20;
+  const weather = currentWeather(state);
   // Hidden shortcut for playtesting: three quick taps on the clock jump to the Reaping day.
   const taps = useRef<number[]>([]);
   const onClockTap = () => {
@@ -104,6 +106,14 @@ export function TopBar({ session, onSave, onMenu }: Props) {
           {inDistrict && (
             <span className={styles.countdown} data-testid="countdown">
               {formatCountdown(state)}
+              <span
+                className={styles.weatherTag}
+                title={t(`weather.${weather}.fx` as LocaleKey)}
+                data-testid="weather"
+              >
+                <WeatherIcon weather={weather} />
+                {t(`weather.${weather}` as LocaleKey)}
+              </span>
             </span>
           )}
         </div>

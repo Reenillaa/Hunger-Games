@@ -1,3 +1,4 @@
+import { WEATHER, weatherFor } from '../weather/weather.ts';
 import { lawById } from '../../content/laws.ts';
 import type { HomeDistrictProfile } from '../../content/homeDistricts.ts';
 import { HOME_DISTRICTS, canBuildIn, homeProfile } from '../../content/homeDistricts.ts';
@@ -129,10 +130,11 @@ export function economyHour(state: GameState, date: CalendarDate, ctx: SimContex
   const cap = storageCapacity(state);
   const moraleFactor =
     (0.7 + 0.5 * (state.economy.morale / 100)) * decreeFactor(state) * lawProduction(state);
+  const weather = WEATHER[weatherFor(state, date)];
   for (const s of state.district.structures) {
     if (s.workers === 0) continue;
     if (!s.built) {
-      s.progress += s.workers * (s.efficiency || 1);
+      s.progress += s.workers * (s.efficiency || 1) * weather.build;
       if (s.progress >= def(s.kind).buildWork) {
         s.built = true;
         s.progress = def(s.kind).buildWork;
@@ -144,7 +146,8 @@ export function economyHour(state: GameState, date: CalendarDate, ctx: SimContex
     const d = def(s.kind);
     if (!d.produces || (d.seasonal && date.season === 'winter')) continue;
     for (const [res, rate] of Object.entries(d.produces) as [ResourceId, number][]) {
-      addResource(state, res, s.workers * rate * moraleFactor * (s.efficiency || 1), cap);
+      const w = weather.produce[res] ?? 1;
+      addResource(state, res, s.workers * rate * moraleFactor * (s.efficiency || 1) * w, cap);
     }
   }
 }
@@ -171,16 +174,21 @@ export function economyDay(state: GameState, date: CalendarDate, ctx: SimContext
     e.morale = Math.max(0, e.morale - 1 - 6 * e.shortage);
     ctx.emit({ type: 'economy/hunger', days: e.hungerDays });
   }
-  // Winter: homes burn a little coal (or wood, where there is no mine) for heat.
+  // Winter: homes burn a little coal (or wood, where there is no mine) for heat; more in snow.
   const profile = homeProfile(state.meta.homeDistrictId);
+  const weather = WEATHER[weatherFor(state, date)];
   if (date.season === 'winter') {
     const fuel = profile.heating;
     e.resources[fuel] = Math.max(
       0,
       e.resources[fuel] -
-        state.district.structures.filter((s) => s.built && def(s.kind).housing).length * 0.5,
+        state.district.structures.filter((s) => s.built && def(s.kind).housing).length *
+          0.5 *
+          weather.heating,
     );
   }
+  // The weather weighs on everyone's mood (a clear day lifts it a little).
+  e.morale = Math.max(0, Math.min(100, e.morale + weather.morale));
   // Taverns and wells: small daily comforts (staffed taverns only).
   let comfort = 0;
   for (const s of state.district.structures) {

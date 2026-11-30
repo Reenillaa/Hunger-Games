@@ -1,3 +1,4 @@
+import { currentWeather } from '../weather/weather.ts';
 import type { DistrictEventDef, EventEffects } from '../../content/districtEvents.ts';
 import { DISTRICT_EVENTS } from '../../content/districtEvents.ts';
 import {
@@ -56,6 +57,7 @@ function eligible(state: GameState, ev: DistrictEventDef): boolean {
   if (w.maxMorale !== undefined && e.morale > w.maxMorale) return false;
   if (w.minUnrest !== undefined && state.regime.unrest < w.minUnrest) return false;
   if (w.districts && !w.districts.includes(state.meta.homeDistrictId)) return false;
+  if (w.weather && !w.weather.includes(currentWeather(state))) return false;
   if (w.needsLaureate && !livingCitizens(state.population).some((c) => c.laureate !== undefined))
     return false;
   return true;

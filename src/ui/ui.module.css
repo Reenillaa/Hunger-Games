@@ -3612,3 +3612,20 @@
 .resSlots .resourceWarn {
   color: #ff9a85;
 }
+
+/* The day's weather on the brass plaque. */
+.weatherTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid rgb(60 40 10 / 0.35);
+  color: #2e1f08;
+  font-weight: 650;
+}
+
+.weatherTag svg {
+  width: 15px;
+  height: 15px;
+}

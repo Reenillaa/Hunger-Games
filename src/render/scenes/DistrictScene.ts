@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import type { DistrictState, PlacedProp, PlacedStructure } from '../../core/index.ts';
+import type { DistrictState, PlacedProp, PlacedStructure, WeatherId } from '../../core/index.ts';
 import { buildWalkGrid, generateDistrict, seedFromString } from '../../core/index.ts';
 import { neighbourOf } from '../../content/neighbours.ts';
 import type { EdgeDir } from '../../content/neighbours.ts';
@@ -11,6 +11,7 @@ import { CeremonyStage } from '../district/ceremony.ts';
 import { D12_PALETTE, GroundPainter, paintFog } from '../district/ground.ts';
 import { Relief } from '../district/relief.ts';
 import { LightingRig } from '../lighting.ts';
+import { WeatherFx } from '../district/weatherFx.ts';
 import { TrainView } from '../district/train.ts';
 import { HOME_DISTRICTS, homeProfile } from '../../content/homeDistricts.ts';
 import { STRUCTURE_FOOTPRINTS } from '../../content/structures.ts';
@@ -20,9 +21,10 @@ import type { SpriteAsset, SpriteManifest } from '../district/assets.ts';
 import { ART_BASE, SMOKE_POINTS, pickTerrainScale } from '../district/assets.ts';
 import { daylightAt } from '../district/daylight.ts';
 import { BUILDINGS } from '../../content/buildings.ts';
-import { ageOf, checkPlacement, livingCitizens } from '../../core/index.ts';
+import { ageOf, checkPlacement, currentWeather, livingCitizens } from '../../core/index.ts';
 import { TILE_W, cellToWorld, depthOf, mapBounds, pickCell } from '../iso/projection.ts';
 import { PALETTE } from '../palette.ts';
+import { getSettings } from '../../platform/settings.ts';
 
 export const DISTRICT_SCENE = 'district';
 
@@ -94,6 +96,10 @@ export class DistrictScene extends Phaser.Scene {
   private built = false;
   private ground?: GroundPainter;
   private relief?: Relief;
+  private weather?: WeatherFx;
+  /** Trees that sway in the wind: the image and its own rhythm. */
+  private swaying: { img: Phaser.GameObjects.Image; phase: number; speed: number }[] = [];
+  private swayTime = 0;
   /** The baked ground's chunks (placed once). */
   private bakedImages: Phaser.GameObjects.Image[] = [];
   /** Where the rails enter the cliff (set with the relief). */
@@ -131,6 +137,8 @@ export class DistrictScene extends Phaser.Scene {
     this.built = false;
     this.ground = undefined;
     this.relief = undefined;
+    this.weather = undefined;
+    this.swaying = [];
     this.bakedImages = [];
     this.lighting = undefined;
     this.train = undefined;
@@ -300,6 +308,16 @@ export class DistrictScene extends Phaser.Scene {
       bounds: this.camBounds,
     });
     this.lighting = new LightingRig(this);
+    // The weather over the whole district (and a little beyond its edges).
+    {
+      const b = mapBounds(size, size);
+      this.weather = new WeatherFx(this, {
+        x: b.x - 400,
+        y: b.y - 400,
+        width: b.width + 800,
+        height: b.height + 800,
+      });
+    }
     // Mist beyond the edges: the land goes on, but nobody from here has seen it.
     if (template) paintFog(this, template);
     const pz = template?.plaza ?? { x0: 24, y0: 20, x1: 29, y1: 26 };
@@ -489,6 +507,10 @@ export class DistrictScene extends Phaser.Scene {
       } else {
         this.placeSite(s, pct);
       }
+      // Animate only real changes in play (not the first build of the scene).
+      const wasSite = view ? view.sig.startsWith('false') : false;
+      if (this.built && ((s.built && wasSite) || (!s.built && !view)))
+        this.popIn(this.collecting, s.built);
       this.structureViews.set(s.id, { sig, objects: this.collecting });
       this.collecting = null;
     }
@@ -614,11 +636,56 @@ export class DistrictScene extends Phaser.Scene {
       depthOf(x, y) + 8,
       big ? 0.8 : 0.55,
     );
+    if (big) this.sway(img);
     if (p.kind === 'lamp') {
       this.addGlow(img.x - 6, img.y - 8, 2.6, 0xffb565, 0.55, -4000);
       // The lantern sits on top of the post (Kenney lamp post, 1.4 cells tall).
       this.addGlow(img.x, img.y - 104, 0.7, 0xffd9a0, 0.9, img.depth + 1);
     }
+  }
+
+  /** Registers a tree to sway in the wind (each with its own rhythm). */
+  private sway(img: Phaser.GameObjects.Image): void {
+    const h = Math.sin(img.x * 0.013 + img.y * 0.029);
+    this.swaying.push({ img, phase: h * 10, speed: 0.0011 + (h + 1) * 0.0003 });
+  }
+
+  /**
+   * A building just finished: it rises out of the ground with a little bounce and a puff of
+   * dust; a new construction site settles in. Purely visual.
+   */
+  private popIn(objects: Phaser.GameObjects.GameObject[], finished: boolean): void {
+    if (getSettings().reducedMotion) return;
+    let base: { x: number; y: number } | null = null;
+    for (const o of objects) {
+      if (!(o instanceof Phaser.GameObjects.Image) || o.depth < 0) continue;
+      const sy = o.scaleY;
+      const sx = o.scaleX;
+      base ??= { x: o.x, y: o.y };
+      o.setScale(sx * (finished ? 1.04 : 1), sy * (finished ? 0.2 : 0.6));
+      this.tweens.add({
+        targets: o,
+        scaleY: sy,
+        scaleX: sx,
+        duration: finished ? 620 : 380,
+        ease: finished ? 'Back.easeOut' : 'Quad.easeOut',
+      });
+    }
+    if (!base || !this.textures.exists('mote')) return;
+    const dust = this.add
+      .particles(base.x, base.y - 10, 'mote', {
+        lifespan: 900,
+        speed: { min: 40, max: 120 },
+        angle: { min: 180, max: 360 },
+        scale: { start: finished ? 5 : 3, end: 9 },
+        alpha: { start: 0.45, end: 0 },
+        tint: 0xc9b89a,
+        quantity: finished ? 26 : 12,
+        emitting: false,
+      })
+      .setDepth(90000);
+    dust.explode(finished ? 26 : 12);
+    this.time.delayedCall(1200, () => dust.destroy());
   }
 
   /** Adds shadow, colour (lit, with normal map) and emission layers at a footprint centre. */
@@ -773,6 +840,23 @@ export class DistrictScene extends Phaser.Scene {
     const hour = (state.clock.tick % 24) + this.session.getTickProgress();
     const light = daylightAt(hour);
     this.lighting?.update(hour, light.night, delta);
+    // Weather: the day's sky, and the wind in the trees.
+    if (this.weather && state.phase.kind === 'district') {
+      // `?weather=storm` previews a sky on screen (visual only; the rules use the real day).
+      const preview = new URLSearchParams(window.location.search).get(
+        'weather',
+      ) as WeatherId | null;
+      this.weather.set(preview ?? currentWeather(state));
+      this.weather.update(delta, light.night);
+    }
+    this.swayTime += delta;
+    const wind = this.weather?.wind ?? 0.35;
+    if (!getSettings().reducedMotion)
+      for (const t of this.swaying) {
+        const gust = Math.sin(this.swayTime * 0.00037 + t.phase * 0.2) * 0.5 + 0.5;
+        t.img.rotation =
+          (Math.sin(this.swayTime * t.speed + t.phase) * 0.018 + 0.008) * wind * (0.6 + gust * 0.8);
+      }
     if (light.ambient !== this.lastAmbient) {
       this.lastAmbient = light.ambient;
       for (const t of this.tinted) t.setTint(light.ambient);
