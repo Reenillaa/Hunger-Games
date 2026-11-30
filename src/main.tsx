@@ -13,6 +13,9 @@ import '@fontsource-variable/oswald';
 import './ui/theme/tokens.css';
 import './ui/theme/base.css';
 
+// The built game is running (index.html's fallback notice stays hidden).
+(window as unknown as { __diezmoStarted?: boolean }).__diezmoStarted = true;
+
 /** Composition root: the only module that wires ui, render and persistence together. */
 
 // The engine bundle is loaded on demand, so the menu is interactive before Phaser downloads.

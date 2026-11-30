@@ -19,6 +19,22 @@
   <body>
     <div id="root"></div>
     <noscript>DIEZMO necesita JavaScript.</noscript>
+    <script>
+      // While a new version is being published, the host can briefly serve these sources
+      // instead of the built game: say so and reload by itself, instead of a blank page.
+      setTimeout(function () {
+        if (window.__diezmoStarted) return;
+        var root = document.getElementById('root');
+        if (!root || root.firstChild) return;
+        root.innerHTML =
+          '<div style="min-height:100vh;display:grid;place-items:center;background:#16161a;color:#e9e4d8;font:16px system-ui,sans-serif;text-align:center;padding:24px">' +
+          '<div><div style="font-size:22px;font-weight:700;margin-bottom:8px">Publicando la nueva versión…</div>' +
+          'La página se recargará sola en unos segundos.</div></div>';
+        setTimeout(function () {
+          if (!window.__diezmoStarted) location.reload();
+        }, 20000);
+      }, 8000);
+    </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>
