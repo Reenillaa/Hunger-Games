@@ -6,6 +6,18 @@ import { PALETTE } from './palette.ts';
 import { ARENA_SCENE, ArenaScene } from './scenes/ArenaScene.ts';
 import { DISTRICT_SCENE, DistrictScene } from './scenes/DistrictScene.ts';
 import { PHASE_SCENE, PhaseScene } from './scenes/PhaseScene.ts';
+import { District3D } from '../render3d/district3d.ts';
+
+/** The 3D district (DECISIONS I-84), opt-in with `?engine=3d` while it is being built. */
+function want3d(): boolean {
+  if (new URLSearchParams(window.location.search).get('engine') !== '3d') return false;
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') ?? c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
 
 /** Creates the Phaser game inside `parent` and keeps the active scene in sync with the session phase. */
 /**
@@ -42,12 +54,32 @@ export function mountRenderer(parent: HTMLElement, session: GameSession): Render
     last = time;
   });
 
+  const district3d = want3d() ? new District3D(parent, session) : null;
+  if (import.meta.env.DEV && district3d)
+    Object.defineProperty(window, '__d3', { configurable: true, get: () => district3d });
+
   let current: PhaseKind | null = null;
   const sync = () => {
     const kind = session.getState().phase.kind;
     if (kind === current) return;
     current = kind;
     const scenes = game.scene;
+    const in3d = !!district3d && (kind === 'district' || kind === 'selection');
+    // The 3D district has its own canvas and loop; Phaser sleeps meanwhile.
+    game.canvas.style.visibility = in3d ? 'hidden' : 'visible';
+    if (in3d) {
+      if (scenes.isActive(DISTRICT_SCENE)) scenes.stop(DISTRICT_SCENE);
+      if (scenes.isActive(PHASE_SCENE)) scenes.stop(PHASE_SCENE);
+      if (scenes.isActive(ARENA_SCENE)) scenes.stop(ARENA_SCENE);
+      game.loop.sleep();
+      district3d.show();
+      return;
+    }
+    district3d?.hide();
+    if (!game.loop.running) {
+      game.loop.wake();
+      last = null;
+    }
     // The Criba happens in the district's own plaza.
     if (kind === 'district' || kind === 'selection') {
       if (scenes.isActive(PHASE_SCENE)) scenes.stop(PHASE_SCENE);
@@ -69,7 +101,7 @@ export function mountRenderer(parent: HTMLElement, session: GameSession): Render
   const start = () => {
     // Scenes listed in config autostart the first one; normalise to the session phase.
     current = null;
-    if (session.getState().phase.kind !== 'district') game.scene.stop(DISTRICT_SCENE);
+    if (session.getState().phase.kind !== 'district' || district3d) game.scene.stop(DISTRICT_SCENE);
     sync();
   };
   if (game.isBooted) start();
@@ -80,6 +112,7 @@ export function mountRenderer(parent: HTMLElement, session: GameSession): Render
   return {
     destroy() {
       offPhase();
+      district3d?.destroy();
       liveGames.splice(liveGames.indexOf(game) >>> 0, 1);
       game.destroy(true);
     },
